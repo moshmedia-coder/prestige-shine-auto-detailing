@@ -35,6 +35,10 @@ import {
   type LeadSubmission,
 } from "@/lib/leads";
 import {
+  getLeadPhotoUploadErrorMessage,
+  LeadPhotoUploadError,
+} from "@/lib/photo-upload";
+import {
   sendLeadNotification,
   sendCustomerConfirmation,
 } from "@/lib/emailjs";
@@ -277,9 +281,7 @@ export function LeadQualificationDialog({
   };
 
   const handleFiles = async (files: FileList | File[]) => {
-    const list = Array.from(files).filter((f) =>
-      f.type.startsWith("image/"),
-    );
+    const list = Array.from(files);
 
     if (list.length === 0) return;
 
@@ -302,8 +304,24 @@ export function LeadQualificationDialog({
             },
           ],
         }));
-      } catch (e: any) {
-        setError(`Photo upload failed: ${e?.message ?? "unknown error"}`);
+      } catch (error: unknown) {
+        if (
+          import.meta.env.DEV &&
+          error instanceof LeadPhotoUploadError &&
+          error.originalError
+        ) {
+          console.error(
+            "Lead photo upload failed",
+            error.code,
+            error.originalError,
+          );
+        }
+        const message = getLeadPhotoUploadErrorMessage(error);
+        setError((current) => {
+          const messages = current ? current.split("\n") : [];
+          if (!messages.includes(message)) messages.push(message);
+          return messages.join("\n");
+        });
       } finally {
         setUploadingCount((n) => n - 1);
       }
@@ -613,7 +631,7 @@ export function LeadQualificationDialog({
           )}
 
           {error && !submitted && (
-            <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <p className="mt-4 whitespace-pre-line rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               {error}
             </p>
           )}
@@ -1334,7 +1352,7 @@ function StepPhotos({
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*"
+          accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
           multiple
           className="hidden"
           onChange={(e) =>
@@ -1343,7 +1361,7 @@ function StepPhotos({
         />
 
         <p className="mt-3 text-[11px] text-muted-foreground">
-          JPG or PNG · Up to 20MB each
+          JPEG, PNG, or WebP · Up to 50 MiB each. Large photos are compressed.
         </p>
       </div>
 

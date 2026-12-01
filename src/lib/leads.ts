@@ -1,4 +1,10 @@
 import { supabase } from "@/integrations/supabase/client";
+import {
+  getLeadPhotoExtension,
+  getLeadPhotoUploadErrorCode,
+  LeadPhotoUploadError,
+  prepareLeadPhotoForUpload,
+} from "@/lib/photo-upload";
 
 export type LeadSubmission = {
   full_name: string;
@@ -51,20 +57,34 @@ function generateId(): string {
 }
 
 export async function uploadLeadPhoto(file: File): Promise<string> {
-  const ext = (file.name.split(".").pop() || "jpg")
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "");
+  const uploadFile = await prepareLeadPhotoForUpload(file);
+  const ext = getLeadPhotoExtension(uploadFile);
 
   const key = `pending/${generateId()}.${ext || "jpg"}`;
 
-  const { error } = await supabase.storage
-    .from("lead-photos")
-    .upload(key, file, {
-      contentType: file.type || "image/jpeg",
-      upsert: false,
-    });
+  try {
+    const { error } = await supabase.storage
+      .from("lead-photos")
+      .upload(key, uploadFile, {
+        contentType: uploadFile.type,
+        upsert: false,
+      });
 
-  if (error) throw error;
+    if (error) {
+      throw new LeadPhotoUploadError(
+        getLeadPhotoUploadErrorCode(error),
+        error,
+      );
+    }
+  } catch (error) {
+    if (error instanceof LeadPhotoUploadError) throw error;
+
+    throw new LeadPhotoUploadError(
+      getLeadPhotoUploadErrorCode(error),
+      error,
+    );
+  }
+
   return key;
 }
 
